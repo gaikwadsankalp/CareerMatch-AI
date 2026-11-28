@@ -15,3 +15,6 @@ data/
 kaggle.json
 .kaggle/
 access_token
+.cache/huggingface/
+*.safetensors
+pytorch_model*.bin

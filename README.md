@@ -45,6 +45,29 @@ For mappings, hash rules, scope limitations and measured counts, see the [C3 ver
 
 ## Configuration
 
+C4 adds incremental local sentence embeddings. The Docker build installs the approved CPU versions of PyTorch (2.9.1+cpu), Transformers (4.57.6) and Sentence Transformers (5.1.2). The first inference downloads the pinned MiniLM snapshot into `HF_HOME`. Budget about 91 MB for model weights plus tokenizer and configuration files. [Model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
+
+### Run embeddings
+
+For development data, first prepare and load the approved sample using the C3 partial-import command above. The embedding command only processes existing active jobs. From PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force data/hf-cache | Out-Null
+docker compose run --rm --no-deps -e HF_HOME=/cache -e OMP_NUM_THREADS=2 -v "${PWD}/data/hf-cache:/cache" app python -m scripts.embed_jobs --batch-size 8 --limit 16
+```
+
+Omit `--limit` to process all pending rows visible to the run. The default batch size is 32. After the first download, add `-e HF_HUB_OFFLINE=1` to reuse the mounted cache offline. The title precedes the description. The encoder truncates inputs beyond 256 word pieces and produces one normalized 384-dimensional vector per job. It tracks the model name, revision and text-format version alongside the embedded C3 hash.
+
+Ordinary tests use deterministic fake vectors and disposable PostgreSQL databases. With the Docker stack running, `docker compose exec -e HF_HUB_OFFLINE=1 app pytest -q -rs` works without model weights or a dataset. For the full suite with both optional checks, prepare the C3 sample first:
+
+```powershell
+docker compose run --rm --no-deps -e C4_LIVE=1 -e C3_SAMPLE=/input/sample.csv -e HF_HOME=/cache -e OMP_NUM_THREADS=2 -v "${PWD}/data:/input:ro" -v "${PWD}/data/hf-cache:/cache" app pytest -q
+```
+
+The live test takes three real postings into a disposable database. For transactions, failure recovery, measured timings and resource usage, see [C4 embedding verification](docs/embedding-verification.md).
+
+### Application and database settings
+
 Compose reads the local `.env`. Set `APP_ENV` for the application environment and `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` for the development database. PostgreSQL uses these values to initialize a fresh volume. Changing the file later does not rotate an existing database password.
 
 Inside Compose, the app builds its connection URL using the service name `db` at port 5432. A host process connects to `localhost:5432` through Docker's published port. For host execution, an explicit `DATABASE_URL` overrides the component settings. The example includes the URL syntax. Keep personal settings and credentials in the ignored `.env`.

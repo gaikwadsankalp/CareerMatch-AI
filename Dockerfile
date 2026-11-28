@@ -1,8 +1,10 @@
 FROM python:3.12-slim
 WORKDIR /workspace
 COPY pyproject.toml alembic.ini ./
+RUN python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==2.9.1+cpu" \
+    && python -m pip install --no-cache-dir ".[dev,embeddings]"
 COPY app/ app/
-RUN python -m pip install --no-cache-dir ".[dev]"
+RUN python -m pip install --no-cache-dir --no-deps .
 COPY tests/ tests/
 COPY scripts/ scripts/
 EXPOSE 8000
