@@ -9,3 +9,9 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+data/
+*.csv
+*.zip
+kaggle.json
+.kaggle/
+access_token

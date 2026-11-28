@@ -17,6 +17,32 @@ curl.exe -i http://localhost:8000/healthz
 
 A healthy API returns HTTP 200 and `{"status":"ok"}`. Compose waits for PostgreSQL to accept connections, then runs the migration before starting Uvicorn. Both published ports bind to the local machine. Rebuild after source changes. Use `docker compose down` to stop the stack and retain the named database volume.
 
+## Import the C3 job sample
+
+C3 uses Arsh Koneru and collaborators' version 13 of LinkedIn Job Postings (2023–2024). It has 123,849 distinct postings. Preparation selects the 20,000 lowest numeric LinkedIn job IDs and joins the supplied skill mappings. The publisher lists CC BY-SA 4.0. Attribute the source, identify changes, and apply ShareAlike when sharing adapted data. Downloads and samples stay in the ignored local data directory. [Kaggle dataset](https://www.kaggle.com/datasets/arshkon/linkedin-job-postings/versions/13) · [License](https://creativecommons.org/licenses/by-sa/4.0/)
+
+From the project root in PowerShell, after building the app:
+
+```powershell
+New-Item -ItemType Directory -Force data | Out-Null
+docker compose run --rm --no-deps -v "${PWD}/data:/input" app python -m scripts.download_data --directory /input
+docker compose run --rm --no-deps -v "${PWD}/data:/input:ro" app python -m scripts.load_jobs /input/sample.csv --partial
+```
+
+Partial mode updates only the supplied IDs. For a **confirmed complete snapshot** of this same managed sample, supply the expected unique row count and the trusted SHA-256 of the prepared file. The following command targets the configured development database and marks missing managed jobs inactive. Use it only when this sample is authoritative for that scope.
+
+```powershell
+docker compose run --rm --no-deps -v "${PWD}/data:/input:ro" app python -m scripts.load_jobs /input/sample.csv --complete-snapshot 20000 --sha256 dbbbf990d5590300993baa6bdb455ee6b2f41313538fa2b8b5ca3793be1ffb23
+```
+
+The loader trims surrounding whitespace, interprets explicit annual USD pay, converts millisecond dates to UTC, sorts and deduplicates skills, and hashes normalized content. It preserves existing embeddings and skips unchanged active rows. To run all tests including the real-data verification against disposable databases:
+
+```powershell
+docker compose run --rm --no-deps -e C3_SAMPLE=/input/sample.csv -v "${PWD}/data:/input:ro" app pytest -q -s
+```
+
+For mappings, hash rules, scope limitations and measured counts, see the [C3 verification report](docs/ingestion-verification.md).
+
 ## Configuration
 
 Compose reads the local `.env`. Set `APP_ENV` for the application environment and `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` for the development database. PostgreSQL uses these values to initialize a fresh volume. Changing the file later does not rotate an existing database password.
