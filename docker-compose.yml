@@ -20,6 +20,10 @@ services:
       <<: *database
       DB_HOST: db
       APP_ENV: ${APP_ENV:-development}
+      HF_HOME: /cache
+      OMP_NUM_THREADS: "2"
+    volumes:
+      - ./data/hf-cache:/cache
     depends_on:
       db:
         condition: service_healthy

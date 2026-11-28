@@ -1,5 +1,26 @@
 # CareerMatch AI
 
+## Search historical postings
+
+`POST /v1/search` combines weighted PostgreSQL full-text retrieval with cosine-distance retrieval using the pinned local MiniLM encoder. Start Compose with `docker compose up --build -d --wait`. On an empty database, run the [C3 preparation and partial import](#import-the-c3-job-sample), then the [C4 embedding command](#run-embeddings) without `--limit` to cover the whole sample. The app mounts the local `data/hf-cache` at `/cache` and reuses its encoder across requests. Initial model loading requires the pinned files in the cache or network access to download them.
+
+```powershell
+$body = @{query='Java backend developer'; limit=10; use_preferences=$false} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/v1/search -ContentType application/json -Body $body
+```
+
+The response contains a `results` array. This abbreviated scenario shows one complete synthetic result:
+
+```json
+{"results":[{"id":42,"source_id":"example-42","title":"Backend developer","company":null,"location":"Boston","work_type":"Full-time","seniority":null,"salary_min":null,"salary_max":null,"skills":["Java"],"score":0.03278688524590164,"lexical_rank":1,"semantic_rank":1}]}
+```
+
+The optional `filters` object accepts exact, case-sensitive `location`, `work_type`, `seniority` and `required_skills` (all labels required). `salary_min` requires a known annual USD lower bound at or above the request; `salary_max` requires a known annual USD upper bound at or below it. Filters combine with AND. Work type is the source employment arrangement. Missing metadata fails a requested constraint. Search always excludes inactive jobs.
+
+Each retrieval path supplies up to 50 candidates. Reciprocal Rank Fusion adds `1/(60 + rank)` for each list containing the job. The response limit defaults to 10 and accepts 1–50. A missing component rank is JSON null. Scores express ordering rather than probabilities. Queries accept 1–1,000 trimmed characters. Empty results return HTTP 200 with `{"results":[]}`. Validation errors and unsupported `use_preferences=true` return 422; the latter has detail code `preferences_unavailable`. Encoder failures return 503 with `embedding_unavailable`; database failures return 503 with `retrieval_unavailable`.
+
+The API is for local development. The ordinary PostgreSQL and API tests inject a deterministic encoder. Run `docker compose exec app pytest -q` and follow the [resource-dependent test instructions](#run-embeddings) for the full suite. See the [retrieval verification report](docs/retrieval-verification.md) for SQL, indexing, manual results, latency and limitations.
+
 C1 provides the development API, its liveness endpoint, and a PostgreSQL database with a versioned pgvector baseline. The stack uses Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic, PostgreSQL 16, pytest and Ruff.
 
 C2 adds eight tables and SQLAlchemy models for users, jobs, preference versions, conversations, messages, tool calls, match events and feedback. PostgreSQL stores 384-component vectors through pgvector. HNSW supports approximate nearest-neighbor searches by cosine distance. PostgreSQL also generates a weighted English TSVECTOR from the title and description of each job. A GIN index supports matching its terms, and a composite B-tree supports structured job filters. [Schema definitions and verification](docs/schema-verification.md)
