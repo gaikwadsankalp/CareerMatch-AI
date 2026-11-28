@@ -6,6 +6,8 @@ Use Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic, PostgreSQL with 
 
 Implement one approved task at a time. Obtain approval for architectural changes or new dependencies. Write tests first for core logic. Keep later-phase features out of the current task. Never commit secrets, simulate completed functionality or fabricate test results. Make one meaningful local Git commit per completed task after verification.
 
+Keep each development task in one meaningful commit. Run all relevant tests and review the complete Git diff before committing. Verify that credentials, private configuration and generated artifacts are excluded. Never print credentials or expose secrets. Push successful commits to the configured private GitHub repository and verify that the remote branch hash matches the local commit. Never force-push or modify repository visibility.
+
 From the repository root in PowerShell:
 
 ```powershell

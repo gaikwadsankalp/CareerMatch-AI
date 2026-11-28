@@ -8,5 +8,5 @@ def test_migrated_database():
         assert session.scalar(text("SELECT 1")) == 1
         assert session.scalar(text("SELECT extversion FROM pg_extension WHERE extname='vector'"))
         assert session.scalar(text("SELECT version_num FROM alembic_version")) == (
-            "0001_enable_vector"
+            "0002_create_core_schema"
         )
