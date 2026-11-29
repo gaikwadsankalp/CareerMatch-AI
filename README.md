@@ -1,5 +1,27 @@
 # CareerMatch AI
 
+## Preference memory
+
+`GET /v1/preferences` returns `{"version": n, "preferences": {...}}` for the trusted user. An existing user with no history receives version 0 and an empty snapshot. Reading it creates no row. `PUT /v1/preferences` accepts the complete preferences object directly and returns the same envelope. Every accepted write appends one version, including identical replacements.
+
+```json
+{
+  "roles": ["Backend Developer"],
+  "locations": ["Pune"],
+  "remote": true,
+  "min_salary": 90000,
+  "must_have_skills": ["Java"],
+  "dealbreakers": [{"field": "work_type", "value": "Part-time"}],
+  "nice_to_have": [{"field": "skill", "value": "SQL"}]
+}
+```
+
+The five list fields default to empty arrays and accept up to 32 entries each. Labels are trimmed, case-sensitive and limited to 256 characters. Duplicates retain their first position. Each structured term has exactly a `field` (role, location, skill, work_type or seniority) and a label `value`. A dealbreaker that also appears as a desired value in the same category rejects the whole update. The nullable scalars are a Boolean remote preference and a nonnegative numeric annual USD salary. The normalized jobs lack a reliable remote-status field. Remote constraints are stored for later handling and cannot currently be verified against postings.
+
+On PUT, omitted fields take their empty or null defaults. The internal patch service preserves omitted fields, replaces supplied lists, accepts `[]` to clear a list and accepts `null` to clear a scalar. Preference writes do not enable personalized search.
+
+The running app answers both preference routes with HTTP 401 pending a trusted identity provider. Local verification uses FastAPI dependency overrides scoped to tests and disposable PostgreSQL users. There is no identity header, public user selector or configuration switch. From a rebuilt Compose stack, run `docker compose exec -T app pytest -q tests/unit/test_preferences.py tests/integration/test_preference_memory.py`. The full schema, example responses, transaction behavior and concurrency results are in the [C6 verification report](docs/preference-verification.md).
+
 ## Search historical postings
 
 `POST /v1/search` combines weighted PostgreSQL full-text retrieval with cosine-distance retrieval using the pinned local MiniLM encoder. Start Compose with `docker compose up --build -d --wait`. On an empty database, run the [C3 preparation and partial import](#import-the-c3-job-sample), then the [C4 embedding command](#run-embeddings) without `--limit` to cover the whole sample. The app mounts the local `data/hf-cache` at `/cache` and reuses its encoder across requests. Initial model loading requires the pinned files in the cache or network access to download them.

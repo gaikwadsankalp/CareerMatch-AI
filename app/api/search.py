@@ -2,18 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_session
 from app.schemas.search import SearchRequest, SearchResponse
 from app.services.embeddings import EmbeddingClient, LocalEmbeddingClient
 from app.services.retrieval import EmbeddingUnavailable, hybrid_search
 
 router = APIRouter()
 _client = LocalEmbeddingClient()
-
-
-def get_session():
-    from app.db.session import get_session as database_session
-
-    yield from database_session()
 
 
 def get_embedding_client():
