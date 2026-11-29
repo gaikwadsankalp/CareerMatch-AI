@@ -18,7 +18,7 @@
 
 The five list fields default to empty arrays and accept up to 32 entries each. Labels are trimmed, case-sensitive and limited to 256 characters. Duplicates retain their first position. Each structured term has exactly a `field` (role, location, skill, work_type or seniority) and a label `value`. A dealbreaker that also appears as a desired value in the same category rejects the whole update. The nullable scalars are a Boolean remote preference and a nonnegative numeric annual USD salary. The normalized jobs lack a reliable remote-status field. Remote constraints are stored for later handling and cannot currently be verified against postings.
 
-On PUT, omitted fields take their empty or null defaults. The internal patch service preserves omitted fields, replaces supplied lists, accepts `[]` to clear a list and accepts `null` to clear a scalar. Preference writes do not enable personalized search.
+On PUT, omitted fields take their empty or null defaults. The internal patch service preserves omitted fields, replaces supplied lists, accepts `[]` to clear a list and accepts `null` to clear a scalar. Trusted personalized searches use the latest accepted version.
 
 The running app answers both preference routes with HTTP 401 pending a trusted identity provider. Local verification uses FastAPI dependency overrides scoped to tests and disposable PostgreSQL users. There is no identity header, public user selector or configuration switch. From a rebuilt Compose stack, run `docker compose exec -T app pytest -q tests/unit/test_preferences.py tests/integration/test_preference_memory.py`. The full schema, example responses, transaction behavior and concurrency results are in the [C6 verification report](docs/preference-verification.md).
 
@@ -39,7 +39,35 @@ The response contains a `results` array. This abbreviated scenario shows one com
 
 The optional `filters` object accepts exact, case-sensitive `location`, `work_type`, `seniority` and `required_skills` (all labels required). `salary_min` requires a known annual USD lower bound at or above the request; `salary_max` requires a known annual USD upper bound at or below it. Filters combine with AND. Work type is the source employment arrangement. Missing metadata fails a requested constraint. Search always excludes inactive jobs.
 
-Each retrieval path supplies up to 50 candidates. Reciprocal Rank Fusion adds `1/(60 + rank)` for each list containing the job. The response limit defaults to 10 and accepts 1–50. A missing component rank is JSON null. Scores express ordering rather than probabilities. Queries accept 1–1,000 trimmed characters. Empty results return HTTP 200 with `{"results":[]}`. Validation errors and unsupported `use_preferences=true` return 422; the latter has detail code `preferences_unavailable`. Encoder failures return 503 with `embedding_unavailable`; database failures return 503 with `retrieval_unavailable`.
+Each retrieval path supplies up to 50 candidates. Reciprocal Rank Fusion adds `1/(60 + rank)` for each list containing the job. The response limit defaults to 10 and accepts 1–50. A missing component rank is JSON null. Queries accept 1–1,000 trimmed characters. Empty ordinary searches return HTTP 200 with `{"results":[]}`. Invalid requests return 422. Encoder and database failures return 503 with `embedding_unavailable` or `retrieval_unavailable`.
+
+### Personalized search
+
+Submit `{"query":"Java backend developer","limit":1,"use_preferences":true}` to the same endpoint. The server requires trusted identity. The deployed C7 app returns 401 until an identity provider is installed in C9. The acceptance tests exercise successful requests using disposable users and in-process identity injection.
+
+Both SQL candidate queries combine explicit filters with the stored annual USD salary floor, all must-have skills and every dealbreaker before limiting. A role exclusion compares the full job title. Skills compare exact, case-sensitive array labels. Missing metadata fails a requested hard constraint. A stored `remote=true` requires remote work and `false` requires non-remote work. Both return 422 with `unsupported_remote_constraint` because the corpus cannot verify work setting. Null leaves work setting unrestricted.
+
+The ranker takes the first 50 eligible fused jobs. Hybrid relevance is RRF divided by its theoretical maximum of `2/61`. Role and location each score 1 for an exact preferred label and 0 otherwise. Nice-to-have coverage is the fraction of configured terms matched. The approved weights are **0.60 hybrid, 0.15 role, 0.10 location and 0.15 nice-to-have**. The ranker divides by the sum of applicable weights and applies the response limit after scoring. A configured feature with missing job metadata earns zero. With no soft preferences, results keep their RRF order.
+
+This synthetic one-result response illustrates an exact preferred role with both retrieval ranks first:
+
+```json
+{
+  "preference_version": 1,
+  "results": [{
+    "id": 42, "source_id": "example-42", "title": "Java Backend Developer",
+    "company": null, "location": null, "work_type": null, "seniority": null,
+    "salary_min": null, "salary_max": null, "skills": null,
+    "score": 0.03278688524590164, "lexical_rank": 1, "semantic_rank": 1,
+    "personalized_score": 1.0, "rank": 1, "preference_version": 1,
+    "contributions": {"hybrid": 0.8, "role": 0.2, "location": null, "nice_to_have": null},
+    "reason": "The posting’s title includes “Java Backend Developer”.",
+    "evidence": [{"source": "title", "quote": "Java Backend Developer"}]
+  }]
+}
+```
+
+Reasons identify short, exact excerpts from the job's own title or description. Scores are ranking signals. For fixture tests, run `docker compose exec -T app pytest -q -s tests/unit/test_ranking.py tests/integration/test_personalized_search.py`. For five real-corpus checks, run `docker compose exec -T -e C7_LIVE=1 -e HF_HUB_OFFLINE=1 app pytest -q -s tests/integration/test_ranking_live.py`. See the [ranking verification report](docs/ranking-verification.md) for the independent eligibility checks and measured results.
 
 The API is for local development. The ordinary PostgreSQL and API tests inject a deterministic encoder. Run `docker compose exec app pytest -q` and follow the [resource-dependent test instructions](#run-embeddings) for the full suite. See the [retrieval verification report](docs/retrieval-verification.md) for SQL, indexing, manual results, latency and limitations.
 

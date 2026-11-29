@@ -36,14 +36,20 @@ class PreferenceRoute(APIRoute):
 router = APIRouter(route_class=PreferenceRoute)
 
 
-def trusted_user_id() -> UUID:
-    """C9 can replace this dependency with verified request identity."""
-    raise HTTPException(401, detail={"code": "user_context_required"})
+def trusted_user_id() -> UUID | None:
+    """C9 can supply verified identity here. Anonymous requests have no principal."""
+    return None
+
+
+def require_user_id(user_id: UUID | None = Depends(trusted_user_id)) -> UUID:
+    if user_id is None:
+        raise HTTPException(401, detail={"code": "user_context_required"})
+    return user_id
 
 
 @router.get("/v1/preferences", response_model=PreferenceSnapshot)
 def read_preferences(
-    user_id: UUID = Depends(trusted_user_id), session: Session = Depends(get_session)
+    user_id: UUID = Depends(require_user_id), session: Session = Depends(get_session)
 ):
     return get_latest(session, user_id)
 
@@ -51,7 +57,7 @@ def read_preferences(
 @router.put("/v1/preferences", response_model=PreferenceSnapshot)
 def replace_preferences(
     preferences: Preferences,
-    user_id: UUID = Depends(trusted_user_id),
+    user_id: UUID = Depends(require_user_id),
     session: Session = Depends(get_session),
 ):
     return save_preferences(session, user_id, preferences)

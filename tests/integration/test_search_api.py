@@ -95,8 +95,8 @@ def test_consistent_snapshot(corpus, monkeypatch):
     original = retrieval.lexical_search
     request = SearchRequest(query="Kubernetes", filters=SearchFilters(location="Rare"))
 
-    def deactivate_after_lexical(session, query, filters):
-        hits = original(session, query, filters)
+    def deactivate_after_lexical(session, query, filters, *, constraints):
+        hits = original(session, query, filters, constraints=constraints)
         with corpus.begin() as writer:
             writer.execute(update(Job).where(Job.source_id == "rare").values(is_active=False))
         return hits
@@ -163,8 +163,8 @@ def test_endpoint(corpus):
                 assert out.status_code == 200 and out.json() == {"results": []}
             assert post(query="select 'jobs'; --").status_code == 200
             assert post(query="   ").status_code == 422
-            assert post(use_preferences=True).json()["detail"]["code"] == "preferences_unavailable"
-            assert post(use_preferences=True).status_code == 422
+            assert post(use_preferences=True).json()["detail"]["code"] == "user_context_required"
+            assert post(use_preferences=True).status_code == 401
             probe.embed = lambda texts: [[1]]
             assert post().status_code == 503
             probe.dimension = 128

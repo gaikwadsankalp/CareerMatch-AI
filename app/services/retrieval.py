@@ -57,19 +57,19 @@ def _conditions(filters):
     return conditions
 
 
-def lexical_statement(query, filters):
+def lexical_statement(query, filters, constraints=()):
     terms = func.plainto_tsquery("english", query)
     rank = func.ts_rank_cd(Job.fts, terms).label("lexical_score")
     return (
         select(*_FIELDS, rank)
-        .where(*_conditions(filters), Job.fts.bool_op("@@")(terms))
+        .where(*_conditions(filters), *constraints, Job.fts.bool_op("@@")(terms))
         .order_by(rank.desc(), Job.id)
         .limit(CANDIDATE_DEPTH)
     )
 
 
-def lexical_search(session: Session, query: str, filters: SearchFilters):
-    return session.execute(lexical_statement(query, filters)).mappings().all()
+def lexical_search(session: Session, query: str, filters: SearchFilters, *, constraints=()):
+    return session.execute(lexical_statement(query, filters, constraints)).mappings().all()
 
 
 def query_vector(query: str, client: EmbeddingClient):
@@ -83,12 +83,13 @@ def query_vector(query: str, client: EmbeddingClient):
         raise EmbeddingUnavailable from exc
 
 
-def vector_statement(vector, model_id, filters):
+def vector_statement(vector, model_id, filters, constraints=()):
     distance = Job.embedding.cosine_distance(vector).label("distance")
     return (
         select(*_FIELDS, distance)
         .where(
             *_conditions(filters),
+            *constraints,
             Job.embedding.is_not(None),
             Job.embedded_hash == Job.content_hash,
             Job.embedding_model == model_id,
@@ -98,9 +99,9 @@ def vector_statement(vector, model_id, filters):
     )
 
 
-def _neighbors(session, vector, model_id, filters):
+def _neighbors(session, vector, model_id, filters, constraints=()):
     session.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
-    stmt = vector_statement(vector, model_id, filters)
+    stmt = vector_statement(vector, model_id, filters, constraints)
     rows = session.execute(stmt).mappings().all()
     if len(rows) < CANDIDATE_DEPTH:
         # Only pay for exact sorting if additional eligible rows actually exist.
@@ -116,18 +117,22 @@ def _snapshot(session):
     session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
 
 
-def vector_search(session: Session, query: str, filters: SearchFilters, client: EmbeddingClient):
+def vector_search(
+    session: Session, query: str, filters: SearchFilters, client: EmbeddingClient, *, constraints=()
+):
     """Use a fresh session; infer before opening its read snapshot."""
     vector = query_vector(query, client)
     _snapshot(session)
-    return _neighbors(session, vector, client.model_id, filters)
+    return _neighbors(session, vector, client.model_id, filters, constraints)
 
 
-def hybrid_search(session: Session, request: SearchRequest, client: EmbeddingClient):
+def hybrid_search(
+    session: Session, request: SearchRequest, client: EmbeddingClient, *, constraints=()
+):
     vector = query_vector(request.query, client)
     _snapshot(session)
-    lexical = lexical_search(session, request.query, request.filters)
-    semantic = _neighbors(session, vector, client.model_id, request.filters)
+    lexical = lexical_search(session, request.query, request.filters, constraints=constraints)
+    semantic = _neighbors(session, vector, client.model_id, request.filters, constraints)
     lex_rank = {r["id"]: i for i, r in enumerate(lexical, 1)}
     sem_rank = {r["id"]: i for i, r in enumerate(semantic, 1)}
     records = {r["id"]: r for r in [*lexical, *semantic]}

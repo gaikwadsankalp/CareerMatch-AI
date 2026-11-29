@@ -1,10 +1,16 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_session
-from app.schemas.search import SearchRequest, SearchResponse
+from app.api.prefs import require_user_id, trusted_user_id
+from app.schemas.search import PersonalizedResponse, SearchRequest, SearchResponse
 from app.services.embeddings import EmbeddingClient, LocalEmbeddingClient
+from app.services.memory import UnknownUser
+from app.services.ranking import UnsupportedRemote, personalized_search
 from app.services.retrieval import EmbeddingUnavailable, hybrid_search
 
 router = APIRouter()
@@ -15,17 +21,22 @@ def get_embedding_client():
     return _client
 
 
-@router.post("/v1/search", response_model=SearchResponse)
+@router.post("/v1/search", response_model=PersonalizedResponse | SearchResponse)
 def search(
     request: SearchRequest,
     session: Session = Depends(get_session),
     client: EmbeddingClient = Depends(get_embedding_client),
+    user_id: UUID | None = Depends(trusted_user_id),
 ):
-    if request.use_preferences:
-        raise HTTPException(422, detail={"code": "preferences_unavailable"})
     try:
+        if request.use_preferences:
+            return personalized_search(session, request, client, require_user_id(user_id))
         return SearchResponse(results=hybrid_search(session, request, client))
+    except UnknownUser:
+        raise HTTPException(404, detail={"code": "unknown_user"}) from None
+    except UnsupportedRemote:
+        raise HTTPException(422, detail={"code": "unsupported_remote_constraint"}) from None
     except EmbeddingUnavailable:
         raise HTTPException(503, detail={"code": "embedding_unavailable"}) from None
-    except SQLAlchemyError:
+    except (SQLAlchemyError, ValidationError):
         raise HTTPException(503, detail={"code": "retrieval_unavailable"}) from None
