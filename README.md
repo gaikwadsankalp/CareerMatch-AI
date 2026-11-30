@@ -1,5 +1,38 @@
 # CareerMatch AI
 
+## Internal conversation agent
+
+C8 adds an internal Python service that accepts a trusted user UUID, a message and an optional owned conversation ID. It reads one bounded history and the current preference snapshot, then gives the model up to six ordinary rounds to call tools or signal that it is ready to finalize. The server renders the final `reply`, ranked `matches`, `preferences_version` and `conversation_id`. The HTTP application continues to expose its existing routes. Public chat and production identity remain scheduled for C9.
+
+| Tool | Behavior |
+|---|---|
+| `update_preferences` | Accepts the C6 patch fields directly. The trusted caller enables writes for a turn requesting a change. Execute updates before exposing retrieved posting text to the model. |
+| `search_jobs` | Accepts a query, a limit of 1–5 and optional C5 filters. C7 supplies the eligible candidates, deterministic scores, order and evidence. |
+| `get_job_details` | Accepts a positive internal job ID and reads an active posting's public metadata and a short excerpt. Only a search can authorize matches. |
+
+Each write creates a new preference version. A later update invalidates earlier candidates. Before persisting a recommendation, the service locks the user's preference version, rechecks the job against hard constraints and explicit filters, and verifies the exact quote against that posting. Both remote and non-remote requirements produce the C7 unsupported-constraint outcome.
+
+The default limits are ten tool requests, 30 seconds per provider request, 25 seconds per tool operation and 120 seconds per turn. The loop allows one transient provider retry and one tool-free repair of an invalid final draft. An unsuccessful repair ends the turn with a controlled error. Messages, tool requests, timings, errors and bounded summaries persist locally.
+
+For offline verification, run `docker compose exec -T app pytest -q tests/integration/test_agent.py tests/unit/test_llm_adapter.py`. FakeLLM drives the same PostgreSQL memory, retrieval and tracing code as the external adapter.
+
+The live adapter uses GroqCloud Free and `openai/gpt-oss-120b` over HTTPS. Tool selection is sequential. A separate tool-free call requests a strict JSON draft. Finalization, retry waits and the optional repair share the turn deadline. The five-conversation verifier caps the entire run at 40 provider attempts and 100,000 tokens. Spending authorization is USD 0.
+
+C8 passed all five live scenarios using synthetic postings and all five offline scenarios using the historical corpus. The resource-enabled regression suite passed 121 tests.
+
+The historical dataset stays local. To run all five scenarios with scripted decisions against the 20,000 embedded historical postings, use `docker compose exec -T -e HF_HUB_OFFLINE=1 app python -m scripts.verify_agent_offline`. This uses real retrieval, ranking and evidence validation.
+
+Live Groq verification creates a fresh PostgreSQL database, inserts eight original fictional jobs, embeds them with the pinned MiniLM model, and uses that database for retrieval, memory and tool traces. External processing rights for the original employer content remain unverified. Its use with Groq is unauthorized.
+
+Keep `GROQ_API_KEY` in the ignored local `.env` or process environment. Before a live run, verify the project’s Free plan, applicable model limits and sufficient current quota. For the following PowerShell command, set the four variables to the verified limits and available quota. Enable Zero Data Retention in Groq Data Controls where available.
+
+```powershell
+New-Item -ItemType Directory -Force data/c8-audit | Out-Null
+docker compose run --rm --no-deps --env-from-file .env -e HF_HUB_OFFLINE=1 -v "${PWD}/data/c8-audit:/audit" app python -m scripts.verify_agent --run-five --confirmed-free --rpm $groqRpm --tpm $groqTpm --remaining-daily-requests $groqRequestsLeft --remaining-daily-tokens $groqTokensLeft
+```
+
+For an exported key, use `-e GROQ_API_KEY` in place of `--env-from-file .env`. The verifier records sanitized results in the ignored audit directory and refuses to overwrite an existing ledger. After diagnosing a recorded failure, `--resume-reviewed-failure` restarts that case with a fresh database and carries forward charged attempts and token reservations. A completed run or an uncertain outcome closes this path. [C8 verification report](docs/agent-verification.md)
+
 ## Preference memory
 
 `GET /v1/preferences` returns `{"version": n, "preferences": {...}}` for the trusted user. An existing user with no history receives version 0 and an empty snapshot. Reading it creates no row. `PUT /v1/preferences` accepts the complete preferences object directly and returns the same envelope. Every accepted write appends one version, including identical replacements.
