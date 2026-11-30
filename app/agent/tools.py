@@ -49,7 +49,7 @@ REGISTRY = {
     "get_job_details": DetailArgs,
 }
 SECRET_PATTERN = re.compile(
-    r"(?:sk-|gsk_|github_pat_|ghp_|hf_)[A-Za-z0-9_-]{16,}|"
+    r"(?:cmk_|sk-|gsk_|github_pat_|ghp_|hf_)[A-Za-z0-9_-]{16,}|"
     r"-----BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+\S{8,}",
     re.I,
 )

@@ -1,9 +1,22 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.search import Recommendation
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    conversation_id: UUID | None = None
+    message: str = Field(strict=True, min_length=1, max_length=3000, repr=False)
+
+    @field_validator("message")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("message must contain text")
+        return value
 
 
 class DraftMatch(BaseModel):

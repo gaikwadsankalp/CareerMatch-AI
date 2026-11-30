@@ -1,12 +1,13 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_session
-from app.api.prefs import require_user_id, trusted_user_id
+from app.api.deps import require_user_id, trusted_user_id
+from app.api.limits import RateLimiter, get_limiter, peer
 from app.schemas.search import PersonalizedResponse, SearchRequest, SearchResponse
 from app.services.embeddings import EmbeddingClient, LocalEmbeddingClient
 from app.services.memory import UnknownUser
@@ -21,16 +22,28 @@ def get_embedding_client():
     return _client
 
 
-@router.post("/v1/search", response_model=PersonalizedResponse | SearchResponse)
+@router.post(
+    "/v1/search",
+    response_model=PersonalizedResponse | SearchResponse,
+    openapi_extra={"security": [{}]},
+)
 def search(
     request: SearchRequest,
+    http: Request,
+    limiter: RateLimiter = Depends(get_limiter),
     session: Session = Depends(get_session),
     client: EmbeddingClient = Depends(get_embedding_client),
     user_id: UUID | None = Depends(trusted_user_id),
 ):
+    if request.use_preferences:
+        require_user_id(user_id)
+    if user_id is None:
+        limiter.check("anonymous", peer(http))
+    else:
+        limiter.check("authenticated", user_id)
     try:
         if request.use_preferences:
-            return personalized_search(session, request, client, require_user_id(user_id))
+            return personalized_search(session, request, client, user_id)
         return SearchResponse(results=hybrid_search(session, request, client))
     except UnknownUser:
         raise HTTPException(404, detail={"code": "unknown_user"}) from None

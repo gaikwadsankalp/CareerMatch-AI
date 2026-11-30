@@ -1,8 +1,14 @@
 # CareerMatch AI
 
+## HTTP API
+
+`POST /v1/users` provisions a user and returns a one-time bearer key with HTTP 201. Send it in the `Authorization` header for `POST /v1/chat`, both preference routes and personalized search. Non-personalized search and `GET /healthz` remain anonymous.
+
+Chat accepts `message` and an optional owned `conversation_id`. The public server currently returns `503 provider_data_not_authorized` before any model request because external authorization covers only the isolated synthetic verifier. The HTTP integration suite exercises the production agent, retrieval, ranking and memory with FakeLLM. See the [chat API verification report](docs/chat-api-verification.md) for examples, per-process rate limits and concurrency behavior.
+
 ## Internal conversation agent
 
-C8 adds an internal Python service that accepts a trusted user UUID, a message and an optional owned conversation ID. It reads one bounded history and the current preference snapshot, then gives the model up to six ordinary rounds to call tools or signal that it is ready to finalize. The server renders the final `reply`, ranked `matches`, `preferences_version` and `conversation_id`. The HTTP application continues to expose its existing routes. Public chat and production identity remain scheduled for C9.
+C8 adds an internal Python service that accepts a trusted user UUID, a message and an optional owned conversation ID. It reads one bounded history and the current preference snapshot, then gives the model up to six ordinary rounds to call tools or signal that it is ready to finalize. The server renders the final `reply`, ranked `matches`, `preferences_version` and `conversation_id`.
 
 | Tool | Behavior |
 |---|---|
@@ -53,7 +59,7 @@ The five list fields default to empty arrays and accept up to 32 entries each. L
 
 On PUT, omitted fields take their empty or null defaults. The internal patch service preserves omitted fields, replaces supplied lists, accepts `[]` to clear a list and accepts `null` to clear a scalar. Trusted personalized searches use the latest accepted version.
 
-The running app answers both preference routes with HTTP 401 pending a trusted identity provider. Local verification uses FastAPI dependency overrides scoped to tests and disposable PostgreSQL users. There is no identity header, public user selector or configuration switch. From a rebuilt Compose stack, run `docker compose exec -T app pytest -q tests/unit/test_preferences.py tests/integration/test_preference_memory.py`. The full schema, example responses, transaction behavior and concurrency results are in the [C6 verification report](docs/preference-verification.md).
+Both preference routes resolve the authenticated user from the bearer key. Each request uses that user's own version history. From a rebuilt Compose stack, run `docker compose exec -T app pytest -q tests/unit/test_preferences.py tests/integration/test_preference_memory.py`. The full schema, example responses, transaction behavior and concurrency results are in the [C6 verification report](docs/preference-verification.md).
 
 ## Search historical postings
 
@@ -76,7 +82,7 @@ Each retrieval path supplies up to 50 candidates. Reciprocal Rank Fusion adds `1
 
 ### Personalized search
 
-Submit `{"query":"Java backend developer","limit":1,"use_preferences":true}` to the same endpoint. The server requires trusted identity. The deployed C7 app returns 401 until an identity provider is installed in C9. The acceptance tests exercise successful requests using disposable users and in-process identity injection.
+Submit `{"query":"Java backend developer","limit":1,"use_preferences":true}` to the same endpoint. Include a valid CareerMatch bearer key for personalized ranking.
 
 Both SQL candidate queries combine explicit filters with the stored annual USD salary floor, all must-have skills and every dealbreaker before limiting. A role exclusion compares the full job title. Skills compare exact, case-sensitive array labels. Missing metadata fails a requested hard constraint. A stored `remote=true` requires remote work and `false` requires non-remote work. Both return 422 with `unsupported_remote_constraint` because the corpus cannot verify work setting. Null leaves work setting unrestricted.
 
@@ -213,7 +219,7 @@ alembic current
 pytest
 ruff check .
 ruff format --check .
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --no-proxy-headers --no-access-log
 ```
 
 Set the shell variables to match your own database if you customized the example. Host processes read their environment directly. Use `pytest tests/unit` for the isolated health test and `ruff format .` to format the working tree.

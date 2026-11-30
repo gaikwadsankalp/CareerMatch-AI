@@ -22,12 +22,17 @@ services:
       APP_ENV: ${APP_ENV:-development}
       HF_HOME: /cache
       OMP_NUM_THREADS: "2"
+      RATE_LIMIT_CHAT: ${RATE_LIMIT_CHAT:-10}
+      RATE_LIMIT_AUTHENTICATED: ${RATE_LIMIT_AUTHENTICATED:-60}
+      RATE_LIMIT_ANONYMOUS: ${RATE_LIMIT_ANONYMOUS:-30}
+      RATE_LIMIT_PROVISION: ${RATE_LIMIT_PROVISION:-5}
+      RATE_LIMIT_MAX_KEYS: ${RATE_LIMIT_MAX_KEYS:-4096}
     volumes:
       - ./data/hf-cache:/cache
     depends_on:
       db:
         condition: service_healthy
-    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --no-proxy-headers --no-access-log --host 0.0.0.0 --port 8000"]
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
