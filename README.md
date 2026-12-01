@@ -126,6 +126,18 @@ Eight scored fictional cases produced nDCG@10 of 0.6888 for full text, 0.9605 fo
 
 Historical relevance is pending human review. The local packet in `data/evaluation/review/` contains 883 pooled case–candidate pairs from the 20,000 historical jobs across 50 cases. Keep these materials local. The [evaluation report](docs/evaluation-verification.md) gives all four metrics, test counts, scoring conventions and reviewer instructions. The [C8 report](docs/agent-verification.md) records the earlier live synthetic Groq verification.
 
+## Reliability and request logs
+
+Every application HTTP response carries `X-Request-ID` when headers can be sent. Supply a lowercase UUIDv4 to correlate requests with the JSON events on stderr. The records contain route templates, status, durations and error categories. Agent, tool, query-embedding and retrieval events share the ID across worker boundaries. The API returns bounded errors for provider, embedding and database failures. Individual tool writes can remain committed when a later step fails.
+
+Run the update simulation from PowerShell with the existing model cache and stack:
+
+```powershell
+docker compose exec -T -e HF_HUB_OFFLINE=1 app python -m scripts.simulate_updates
+```
+
+Six synthetic postings were inserted and embedded. Reloading the same snapshot changed zero rows and wrote zero vectors. The next snapshot edited two, retained three and deactivated one. A controlled encoder failure wrote zero vectors. Recovery re-embedded exactly two rows and restored five searchable postings. The ordinary suite passed 139 tests with three resource skips, all 142 resource-enabled tests passed, and the focused reliability run passed 44. C10 historical relevance still awaits human review. The [C11 verification report](docs/reliability-verification.md) includes the failure-injection commands, rollback and retry behavior, log examples and limitations.
+
 ## Start with Docker Compose
 
 Install Git and Docker with Compose and start the Linux container engine. Run these PowerShell commands from the repository root. Copy the example on first setup only.

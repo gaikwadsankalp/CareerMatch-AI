@@ -307,3 +307,140 @@ def test_concurrent_continuation(client, database, monkeypatch):
         finally:
             release.set()
         assert work.result().status_code == 200
+
+
+def test_correlated_provider_interruption_and_recovery(client, database, monkeypatch, capfd):
+    import json
+
+    uid, auth = provision(client)
+    correlation = str(uuid4())
+    marker = "synthetic-private-project"
+    model = FakeLLM(
+        [
+            AgentError("timeout"),
+            final("help"),
+            calls(call("write", "update_preferences", {"locations": [marker]})),
+            AgentError("network"),
+            AgentError("network"),
+            calls(call("read", "search_jobs", {"query": "Java"})),
+            searched,
+            ModelTurn(stop="stop", text="{}"),
+            ModelTurn(stop="stop", text="{}"),
+            final("help"),
+        ]
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_chat_model, lambda: model)
+
+    def post(conv=None, write=False):
+        return client.post(
+            "/v1/chat",
+            headers={
+                **auth,
+                "X-Request-ID": correlation,
+                "X-Allow-Preference-Updates": str(write).lower(),
+            },
+            json={"message": marker, "conversation_id": conv},
+        )
+
+    first = post()
+    assert first.status_code == 200 and len(model.requests) == 2
+    conv = first.json()["conversation_id"]
+    failed = post(conv, True)
+    assert failed.status_code == 503 and len(model.requests) == 5
+    assert failed.headers["X-Request-ID"] == correlation
+    with Session(database) as session:
+        versions = session.scalars(
+            select(PreferenceVersion).where(PreferenceVersion.user_id == uid)
+        ).all()
+        assert len(versions) == 1 and versions[0].prefs["locations"] == [marker]
+    assert post(conv).status_code == 200
+    exhausted = post(conv)
+    assert (
+        exhausted.status_code == 502
+        and exhausted.json()["detail"]["code"] == "invalid_agent_response"
+    )
+    assert post(conv).status_code == 200 and len(model.requests) == 10
+    output = capfd.readouterr().err
+    assert marker not in output + failed.text + exhausted.text
+    assert auth["Authorization"].split()[1] not in output
+    rows = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+    correlated = [r for r in rows if r.get("request_id") == correlation]
+    for event in ("http.request", "agent.run", "agent.tool", "retrieval.search", "embedding.query"):
+        assert any(r["event"] == event for r in correlated), event
+    tools = [r for r in correlated if r["event"] == "agent.tool"]
+    assert [(r["tool"], r["outcome"]) for r in tools] == [
+        ("update_preferences", "success"),
+        ("search_jobs", "success"),
+    ]
+    assert all(r["duration_ms"] >= 0 for r in correlated)
+    assert [r["outcome"] for r in correlated if r["event"] == "agent.run"] == [
+        "success",
+        "failure",
+        "success",
+        "failure",
+        "success",
+    ]
+
+
+def test_rollback_and_recovery_after_flush(client, database, monkeypatch, capfd):
+    from sqlalchemy import event
+
+    marker = "private-persistence-error"
+    with Session(database) as s:
+        initial = s.scalar(select(func.count()).select_from(User))
+
+    def broken_sessions():
+        with Session(database) as s:
+
+            def fail(*args):
+                raise SQLAlchemyError(marker)
+
+            event.listen(s, "after_flush_postexec", fail)
+            yield s
+
+    with monkeypatch.context() as patch:
+        patch.setitem(app.dependency_overrides, get_session, broken_sessions)
+        response = client.post("/v1/users")
+        assert (
+            response.status_code == 503
+            and response.json()["detail"]["code"] == "provisioning_unavailable"
+        )
+        assert UUID(response.headers["X-Request-ID"]).version == 4
+    with Session(database) as s:
+        assert s.scalar(select(func.count()).select_from(User)) == initial
+    assert client.post("/v1/users").status_code == 201
+    assert marker not in response.text + capfd.readouterr().err
+
+
+def test_database_connect_failure_blocks_inference_then_recovers(
+    client, database, monkeypatch, capfd
+):
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import OperationalError
+
+    marker = "private-connection-marker"
+    _, headers = provision(client)
+    model = FakeLLM([final("help")])
+    monkeypatch.setitem(app.dependency_overrides, get_chat_model, lambda: model)
+
+    def unavailable():
+        raise OperationalError("private statement", {}, OSError(marker))
+
+    broken = create_engine(database.url, creator=unavailable)
+
+    def session():
+        with Session(broken) as db:
+            yield db
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setitem(app.dependency_overrides, get_session, session)
+            response = client.post("/v1/chat", headers=headers, json={"message": "help"})
+            assert response.status_code == 503
+            assert response.json()["detail"]["code"] == "authentication_unavailable"
+            assert not model.requests
+    finally:
+        broken.dispose()
+    response_ok = client.post("/v1/chat", headers=headers, json={"message": "help"})
+    assert response_ok.status_code == 200 and len(model.requests) == 1
+    assert marker not in response.text + capfd.readouterr().err

@@ -1,6 +1,7 @@
 """Internal synchronous entry point. Provider waits occur outside PostgreSQL transactions."""
 
 import json
+import logging
 from dataclasses import dataclass, field
 from time import monotonic, sleep
 from uuid import UUID
@@ -11,6 +12,7 @@ from app.agent.llm_client import AgentError, LLMClient, ModelRequest, RateLimite
 from app.agent.prompts import FINAL, SYSTEM
 from app.agent.tools import REGISTRY, ToolContext, arguments, safe_text
 from app.agent.worker import Worker
+from app.observability import agent_category, observed, record
 from app.schemas.chat import ChatResult, Draft
 
 
@@ -42,6 +44,7 @@ class Agent:
         self.limits = limits or Limits()
         self.audit = Audit()
 
+    @observed("agent.run")
     def run(
         self, user_id: UUID, text: str, conversation_id: UUID | None = None, *, allow_updates=False
     ) -> ChatResult:
@@ -180,6 +183,16 @@ class Agent:
                         except AgentError as exc:
                             error = str(exc)
                     latency = round((monotonic() - begin) * 1000)
+                    record(
+                        "agent.tool",
+                        logging.WARNING if error else logging.INFO,
+                        tool=call.name if call.name in REGISTRY else "unknown",
+                        duration_ms=latency,
+                        outcome="failure" if error else "success",
+                        error_category=agent_category(error) if error else None,
+                        replayed=replay,
+                        retries=retries,
+                    )
                     if call.id not in seen:
                         seen[call.id] = (signature, data, error)
                     if call.name == "update_preferences" and not replay and not error:

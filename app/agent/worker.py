@@ -5,10 +5,14 @@ from queue import Empty, Queue
 from threading import Thread
 from time import monotonic
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.agent.llm_client import AgentError
+from app.observability import request_id
 
 
-def _serve(pipe, factory):
+def _serve(pipe, factory, correlation):
+    token = request_id.set(correlation)
     try:
         service = factory()
         while True:
@@ -22,9 +26,20 @@ def _serve(pipe, factory):
                 pipe.send((True, result))
             except AgentError as exc:
                 pipe.send((False, str(exc)))
+            except SQLAlchemyError:
+                pipe.send((False, "database_failure"))
             except Exception:
                 pipe.send((False, "operation_failed"))
+    except (BrokenPipeError, EOFError):
+        pass
+    except Exception:
+        # Initialization can fail before the first message. Expose only a fixed category.
+        try:
+            pipe.send((False, "worker_unavailable"))
+        except OSError:
+            pass
     finally:
+        request_id.reset(token)
         pipe.close()
 
 
@@ -32,7 +47,9 @@ class Worker:
     def __init__(self, factory):
         ctx = multiprocessing.get_context("spawn")
         self.pipe, child = ctx.Pipe()
-        self.process = ctx.Process(target=_serve, args=(child, factory), daemon=True)
+        self.process = ctx.Process(
+            target=_serve, args=(child, factory, request_id.get()), daemon=True
+        )
         self.process.start()
         child.close()
 

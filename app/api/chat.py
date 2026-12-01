@@ -57,6 +57,8 @@ def get_chat_context(session: Session = Depends(get_session)):
 
 def agent_failure(error):
     code = str(error)
+    if code == "operation_failed":
+        return HTTPException(500, detail={"code": "internal_error"})
     if code == "conversation_unavailable":
         return HTTPException(404, detail={"code": code})
     if code in ("deadline", "timeout", "tool_timeout"):

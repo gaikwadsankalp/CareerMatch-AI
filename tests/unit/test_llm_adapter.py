@@ -281,3 +281,12 @@ def test_reviewed_restart_preserves_budget(tmp_path):
     second.write_text("{}\n")
     with pytest.raises(SystemExit):
         next_ledger(tmp_path, client, True)
+
+
+def test_malformed_response_and_recovery(client, monkeypatch):
+    monkeypatch.setattr(MockConnection, "data", b'{"private-provider-marker":')
+    with pytest.raises(AgentError) as error:
+        client.complete(request())
+    assert str(error.value) == "invalid_provider_response" and client.attempts == 1
+    monkeypatch.setattr(MockConnection, "data", json.dumps(raw(content="ready")).encode())
+    assert client.complete(request()).stop == "finalize" and client.attempts == 2

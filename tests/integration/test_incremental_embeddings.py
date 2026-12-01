@@ -1,6 +1,7 @@
 import csv
 from io import StringIO
 
+import pytest
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -108,3 +109,18 @@ def test_failure_and_race(disposable_database, migrate_database):
     retry = FakeClient()
     assert embed_jobs(db, retry).embedded == 1 and retry.inputs == ["After"]
     assert state(db)["After"][1] == state(db)["After"][2]
+
+
+def test_update_simulation_counts():
+    from scripts.simulate_updates import simulate
+    from scripts.verify_agent import disposable_identity_database
+
+    with disposable_identity_database() as scratch:
+        report = simulate(scratch, FakeClient())
+        assert report["initial"]["inserted"] == report["initial"]["embedded"] == 6
+        assert report["identical"]["unchanged"] == 6 and report["identical"]["embedded"] == 0
+        assert report["changed"]["updated"] == 2 and report["changed"]["deactivated"] == 1
+        assert report["failed_batch"]["failed"] == 2 and report["failed_batch"]["embedded"] == 0
+        assert report["recovery"]["embedded"] == 2 and report["recovery"]["semantic_matches"] == 5
+        with pytest.raises(ValueError, match="empty disposable"):
+            simulate(scratch, FakeClient())

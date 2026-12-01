@@ -42,6 +42,10 @@ def unit_vectors(vectors, expected: int) -> list[list[float]]:
     return result
 
 
+class EmbeddingUnavailable(Exception):
+    """Query embedding could not be computed or validated."""
+
+
 class ModelLoadError(RuntimeError):
     pass
 

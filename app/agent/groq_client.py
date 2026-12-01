@@ -251,7 +251,7 @@ class Transport:
             raise AgentError("timeout") from None
         except (OSError, HTTPException):
             raise AgentError("network") from None
-        except (UnicodeError, ValueError):
+        except (UnicodeError, ValueError, RecursionError):
             raise AgentError("invalid_provider_response") from None
         finally:
             connection.close()

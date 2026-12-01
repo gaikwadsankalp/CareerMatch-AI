@@ -7,8 +7,9 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.db.models import Job
+from app.observability import observed
 from app.schemas.search import MAX_RESULTS, SearchFilters, SearchRequest, SearchResult
-from app.services.embeddings import DIMENSION, EmbeddingClient, unit_vectors
+from app.services.embeddings import DIMENSION, EmbeddingClient, EmbeddingUnavailable, unit_vectors
 
 CANDIDATE_DEPTH = MAX_RESULTS
 RRF_K = 60
@@ -25,10 +26,6 @@ _FIELDS = (
     Job.salary_max,
     Job.skills,
 )
-
-
-class EmbeddingUnavailable(Exception):
-    pass
 
 
 def reciprocal_rank_fusion(lexical, semantic):
@@ -72,6 +69,7 @@ def lexical_search(session: Session, query: str, filters: SearchFilters, *, cons
     return session.execute(lexical_statement(query, filters, constraints)).mappings().all()
 
 
+@observed("embedding.query")
 def query_vector(query: str, client: EmbeddingClient):
     try:
         if client.dimension != DIMENSION or not client.model_id:
@@ -126,6 +124,7 @@ def vector_search(
     return _neighbors(session, vector, client.model_id, filters, constraints)
 
 
+@observed("retrieval.search")
 def hybrid_search(
     session: Session, request: SearchRequest, client: EmbeddingClient, *, constraints=()
 ):
