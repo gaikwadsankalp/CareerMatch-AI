@@ -133,6 +133,11 @@ def hybrid_search(
     _snapshot(session)
     lexical = lexical_search(session, request.query, request.filters, constraints=constraints)
     semantic = _neighbors(session, vector, client.model_id, request.filters, constraints)
+    return fuse_candidates(lexical, semantic, request.limit)
+
+
+def fuse_candidates(lexical, semantic, limit):
+    """Combine the two bounded production lists, retaining component ranks and metadata."""
     lex_rank = {r["id"]: i for i, r in enumerate(lexical, 1)}
     sem_rank = {r["id"]: i for i, r in enumerate(semantic, 1)}
     records = {r["id"]: r for r in [*lexical, *semantic]}
@@ -143,5 +148,5 @@ def hybrid_search(
             lexical_rank=lex_rank.get(job_id),
             semantic_rank=sem_rank.get(job_id),
         )
-        for job_id, score in reciprocal_rank_fusion(lex_rank, sem_rank)[: request.limit]
+        for job_id, score in reciprocal_rank_fusion(lex_rank, sem_rank)[:limit]
     ]

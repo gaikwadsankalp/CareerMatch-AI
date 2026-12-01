@@ -1,0 +1,114 @@
+{
+  "synthetic": {
+    "dataset": "synthetic",
+    "corpus": {
+      "jobs": 12,
+      "current_embeddings": 12,
+      "model": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:title-description-v1",
+      "fingerprint": "9889b01c61e477214478431a36a8749624d85ddd9d71de5932a77de07e3be6e4"
+    },
+    "cases": 10,
+    "evaluated": 8,
+    "excluded": {
+      "empty": 1,
+      "unsupported": 1
+    },
+    "pool_judgments_requested": 65,
+    "hard_violations": 0,
+    "invalid_evidence": 0,
+    "scores": {
+      "full_text": {
+        "Recall@5": 0.5833333333333334,
+        "nDCG@5": 0.6888014620322298,
+        "Recall@10": 0.5833333333333334,
+        "nDCG@10": 0.6888014620322298
+      },
+      "semantic": {
+        "Recall@5": 0.8125,
+        "nDCG@5": 0.9344757199459746,
+        "Recall@10": 1.0,
+        "nDCG@10": 0.960528759073715
+      },
+      "hybrid_rrf": {
+        "Recall@5": 0.8125,
+        "nDCG@5": 0.9453177230348723,
+        "Recall@10": 1.0,
+        "nDCG@10": 0.9713707621626128
+      },
+      "personalized": {
+        "Recall@5": 0.7708333333333334,
+        "nDCG@5": 0.9401694545533712,
+        "Recall@10": 1.0,
+        "nDCG@10": 0.9709629277686445
+      }
+    },
+    "mean_ms": {
+      "full_text": 1.47,
+      "semantic": 12.083,
+      "hybrid_rrf": 13.639,
+      "personalized": 15.053
+    }
+  },
+  "agent": {
+    "model": "FakeLLM",
+    "turns": 13,
+    "completed": 13,
+    "task_completion_rate": 1.0,
+    "schema_valid_returns": 11,
+    "schema_valid_rate_all_turns": 0.8461538461538461,
+    "response_expected": 11,
+    "schema_valid_rate_expected_responses": 1.0,
+    "first_pass_valid_expected_responses": 10,
+    "expected_tool_behavior": 13,
+    "correct_preference_snapshots": 13,
+    "tool_counts": {
+      "search_jobs": 8,
+      "update_preferences": 4,
+      "get_job_details": 3
+    },
+    "tool_latency_ms": {
+      "get_job_details": 11,
+      "search_jobs": 3942.5,
+      "update_preferences": 14.0
+    },
+    "model_calls": 41,
+    "repairs": 2,
+    "matches": 15,
+    "invalid_ids": 0,
+    "hard_violations": 0,
+    "quotes": 15,
+    "bad_quotes": 0,
+    "missing_evidence": 0
+  },
+  "historical": {
+    "dataset": "historical",
+    "corpus": {
+      "jobs": 20000,
+      "current_embeddings": 20000,
+      "model": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:title-description-v1",
+      "fingerprint": "25f736419ad4f64918823e975da01697fcd4c793e39ee91575a261f0e668d0f7"
+    },
+    "cases": 50,
+    "evaluated": 0,
+    "excluded": {
+      "awaiting_human_review": 48,
+      "empty": 1,
+      "unsupported": 1
+    },
+    "pool_judgments_requested": 883,
+    "hard_violations": 0,
+    "invalid_evidence": 0,
+    "scores": {
+      "full_text": null,
+      "semantic": null,
+      "hybrid_rrf": null,
+      "personalized": null
+    },
+    "mean_ms": {
+      "full_text": 8.786,
+      "semantic": 43.081,
+      "hybrid_rrf": 52.296,
+      "personalized": 58.031
+    }
+  }
+}

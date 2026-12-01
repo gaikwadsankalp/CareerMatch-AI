@@ -114,6 +114,18 @@ C1 provides the development API, its liveness endpoint, and a PostgreSQL databas
 
 C2 adds eight tables and SQLAlchemy models for users, jobs, preference versions, conversations, messages, tool calls, match events and feedback. PostgreSQL stores 384-component vectors through pgvector. HNSW supports approximate nearest-neighbor searches by cosine distance. PostgreSQL also generates a weighted English TSVECTOR from the title and description of each job. A GIN index supports matching its terms, and a composite B-tree supports structured job filters. [Schema definitions and verification](docs/schema-verification.md)
 
+## Evaluate retrieval and agent behavior
+
+Run `make eval` with the stack running and the C3 corpus and pinned MiniLM cache available. PowerShell can run the same evaluation directly.
+
+```powershell
+docker compose run --rm --no-deps -e HF_HUB_OFFLINE=1 -v ./data/evaluation:/workspace/data/evaluation app python -m evals
+```
+
+Eight scored fictional cases produced nDCG@10 of 0.6888 for full text, 0.9605 for semantic search, 0.9714 for hybrid RRF and 0.9710 for personalized ranking. Two additional cases checked empty and unsupported behavior. The offline FakeLLM agent met all 13 turn expectations with 15 source-backed matches and zero hard-constraint violations. The ordinary suite passed 132 tests with three resource skips. All 135 passed with resources enabled. C10 made zero provider requests.
+
+Historical relevance is pending human review. The local packet in `data/evaluation/review/` contains 883 pooled case–candidate pairs from the 20,000 historical jobs across 50 cases. Keep these materials local. The [evaluation report](docs/evaluation-verification.md) gives all four metrics, test counts, scoring conventions and reviewer instructions. The [C8 report](docs/agent-verification.md) records the earlier live synthetic Groq verification.
+
 ## Start with Docker Compose
 
 Install Git and Docker with Compose and start the Linux container engine. Run these PowerShell commands from the repository root. Copy the example on first setup only.
