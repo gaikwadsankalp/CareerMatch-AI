@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CareerMatch AI · Search workspace</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/demo/assets/style.css"><script type="module" src="/demo/assets/workspace.js"></script></head>
+<body><a class="skip" href="#main">Skip to workspace</a>
+<aside class="rail"><a class="brand" href="#search"><span class="mark" aria-hidden="true"><i></i></span>CareerMatch <small>AI</small></a>
+<nav aria-label="Workspace"><a href="#search" data-view="search"><span aria-hidden="true">⌕</span>Search</a><a href="#memory" data-view="memory"><span aria-hidden="true">≋</span>Preference memory</a><a href="#chat" data-view="chat"><span aria-hidden="true">◌</span>Conversation</a><a href="#evaluation" data-view="evaluation"><span aria-hidden="true">▥</span>Evaluation</a></nav>
+<div class="rail-foot"><i></i><span id="corpus">Local corpus</span></div></aside>
+<main id="main">
+<header><span>CareerMatch AI <b>/</b> <strong id="crumb">Search</strong></span><div class="identity"><span id="identity-state">Anonymous</span><button id="identity" type="button">Start demo identity</button></div></header>
+<div id="notice" role="status" hidden></div>
+<section id="search"><div class="heading"><h1>Search workspace</h1><p>Find roles by skill, location and fit. See what supports each recommendation.</p></div>
+<form id="search-form"><label for="query">Search jobs</label><div class="search-line"><input id="query" required maxlength="1000" value="Java backend" placeholder="Role, skills or keywords"><button class="primary">Search <span aria-hidden="true">↗</span></button></div>
+<div class="filters"><label>Location<input id="location" placeholder="Any location" maxlength="256"></label><label>Work type<select id="work"><option value="">Any work type</option><option>Full-time</option><option>Contract</option><option>Internship</option><option>Part-time</option></select></label><label>Search mode<select id="mode"><option value="anonymous">Anonymous</option><option value="personalized" disabled>Personalized</option></select></label></div></form>
+<p class="source-note" id="source-note">Historical postings are not verified current vacancies.</p>
+<div class="section-head"><h2>Search results</h2><span id="count" aria-live="polite"></span></div>
+<div id="results" aria-live="polite"><p class="empty">Search to see matching postings.</p></div></section>
+
+<section id="memory" hidden><div class="heading"><h1>Preference memory</h1><p>Save the requirements and preferences used to rank your next search.</p></div>
+<form id="prefs-form"><div class="section-head"><h2>Saved preferences</h2><span id="version">Identity required</span></div>
+<fieldset id="pref-fields" disabled><div class="field-grid">
+<label>Preferred roles<textarea id="roles" placeholder="Java Backend Engineer" maxlength="8200"></textarea></label>
+<label>Preferred locations<textarea id="locations" placeholder="Madison, WI" maxlength="8200"></textarea></label>
+<label>Mandatory skills<textarea id="must_have_skills" placeholder="Java" maxlength="8200"></textarea></label>
+<label>Minimum annual salary · USD<input id="min_salary" type="number" min="0" max="1000000000000" step="any" placeholder="No minimum"></label></div>
+<p class="hint">Enter one role, location or skill per line. Labels use exact matches.</p>
+<div class="field-grid"><label>Dealbreakers<textarea id="dealbreakers" placeholder="work_type=Contract"></textarea></label>
+<label>Nice to have<textarea id="nice_to_have" placeholder="skill=PostgreSQL"></textarea></label></div>
+<p class="hint">Enter one field=value per line. Supported fields are role, location, skill, work_type and seniority.</p>
+<p id="remote-info" class="hint">Remote status cannot be verified from this corpus.</p>
+<label id="clear-remote-wrap" hidden><input id="clear-remote" type="checkbox"> Clear saved remote requirement</label>
+<button class="primary">Save preferences</button></fieldset></form></section>
+
+<section id="chat" hidden><div class="heading"><h1>Conversation</h1><p>Continue a conversation with the matching agent using your demo identity.</p></div>
+<div class="panel"><div class="section-head"><h2>Agent conversation</h2><span>Live inference disabled</span></div>
+<p class="hint">This interface calls the authenticated chat API. Public model access is disabled, so a live reply is unavailable.</p>
+<div id="messages" aria-live="polite"></div><form id="chat-form"><label for="message">Message</label><textarea id="message" required maxlength="3000" placeholder="Ask about a role or preference"></textarea><button class="primary">Send message</button><button type="button" id="fresh-chat">New conversation</button></form></div></section>
+
+<section id="evaluation" hidden><div class="heading"><h1>Evaluation</h1><p>Retrieval quality and agent behavior on original fictional postings.</p></div>
+<div class="panel"><h2>Retrieval comparison</h2><p id="eval-cases"></p><div class="table-wrap"><table><thead><tr><th>Configuration</th><th>Recall@5</th><th>Recall@10</th><th>nDCG@5</th><th>nDCG@10</th></tr></thead><tbody id="eval-table"></tbody></table></div></div>
+<div class="panel"><h2>Offline agent verification</h2><p class="hint">Scripted FakeLLM decisions exercised production retrieval, ranking and persistence.</p><div id="agent-metrics"></div></div>
+<p class="source-note">Historical relevance remains unscored pending human review.</p></section></main></body></html>

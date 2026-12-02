@@ -3,6 +3,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.chat import router as chat_router
+from app.api.demo import router as demo_router
+from app.api.feedback import router as feedback_router
 from app.api.prefs import router as prefs_router
 from app.api.search import router as search_router
 from app.api.users import router as users_router
@@ -10,6 +12,8 @@ from app.observability import RequestLogging
 
 app = FastAPI(title="CareerMatch AI")
 app.add_middleware(RequestLogging)
+app.include_router(demo_router)
+app.include_router(feedback_router)
 app.include_router(users_router)
 app.include_router(chat_router)
 app.include_router(search_router)

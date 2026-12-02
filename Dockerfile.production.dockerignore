@@ -1,0 +1,13 @@
+**
+!app/
+!app/**
+!requirements-production.txt
+!alembic.ini
+!scripts/
+!scripts/seed_demo.py
+!scripts/synthetic_jobs.py
+!evals/
+!evals/results/
+!evals/results/summary.json
+**/__pycache__/
+**/*.pyc

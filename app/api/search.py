@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_session
 from app.api.deps import require_user_id, trusted_user_id
 from app.api.limits import RateLimiter, get_limiter, peer
+from app.db.models import MatchEvent
 from app.schemas.search import PersonalizedResponse, SearchRequest, SearchResponse
 from app.services.embeddings import EmbeddingClient, LocalEmbeddingClient
 from app.services.memory import UnknownUser
@@ -43,7 +44,28 @@ def search(
         limiter.check("authenticated", user_id)
     try:
         if request.use_preferences:
-            return personalized_search(session, request, client, user_id)
+            result = personalized_search(session, request, client, user_id)
+            if request.record_matches and result.results:
+                # The ranking snapshot is deliberately read-only. Record its returned order
+                # together in a fresh transaction, before returning any feedback handles.
+                session.commit()
+                with session.begin():
+                    events = [
+                        MatchEvent(
+                            user_id=user_id,
+                            job_id=row.id,
+                            query=request.query,
+                            rank=row.rank,
+                            score=row.personalized_score,
+                            reason=row.reason,
+                        )
+                        for row in result.results
+                    ]
+                    session.add_all(events)
+                    session.flush()
+                    for row, event in zip(result.results, events, strict=True):
+                        row.match_event_id = event.id
+            return result
         return SearchResponse(results=hybrid_search(session, request, client))
     except UnknownUser:
         raise HTTPException(404, detail={"code": "unknown_user"}) from None

@@ -20,7 +20,7 @@ Revision `0002_create_core_schema` follows `0001_enable_vector`. Each table has 
 - Job source identifiers and titles are required. Optional metadata accommodates incomplete source records. A NULL skills array can distinguish missing data from an empty list. Unrestricted NUMERIC stores decimal salaries without assuming currency precision. Nullable hashes and vector metadata allow insertion before hashing or embedding. The schema specifies hash storage width without imposing a hashing algorithm.
 - `created_at` and `updated_at` default to the transaction timestamp on insert. Writers can supply a new `updated_at` on update. New jobs default to active. No source posting date is inferred.
 - JSONB preserves structured preferences, message content and tool arguments. Separate preference rows preserve distinct versions per user. Version allocation and payload validation belong to future services.
-- Rank and latency are integers, score is double precision, and rating has only PostgreSQL's SMALLINT range. No application-specific rating scale, role enumeration, score threshold or uniqueness rule for feedback is assumed. Optional summaries, errors, reasons and notes may be absent.
+- Rank and latency are integers, score is double precision, and rating has only PostgreSQL's SMALLINT range. The C12 feedback service accepts ratings of -1 or 1 and permits one feedback row per match event; these application rules do not require a schema change. Optional summaries, errors, reasons and notes may be absent.
 - The users table accepts a digest through `api_key_hash`. Credential processing is outside C2. As with other TEXT fields, the database cannot determine the semantic origin of a supplied string.
 
 ## Search fields and indexes

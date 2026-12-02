@@ -1,0 +1,40 @@
+name: careermatch-demo
+services:
+  db:
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    environment: &database
+      POSTGRES_DB: careermatch_demo
+      POSTGRES_USER: careermatch_demo
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?generate a separate demo password}
+    volumes:
+      - demo_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "careermatch_demo", "-d", "careermatch_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  app:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+    environment:
+      <<: *database
+      DB_HOST: db
+      APP_ENV: local-production
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - demo_model:/cache
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8092}:8000"
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --no-proxy-headers"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+volumes:
+  demo_db:
+  demo_model:

@@ -7,6 +7,7 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -47,6 +48,13 @@ class SearchRequest(BaseModel):
     limit: int = Field(default=DEFAULT_LIMIT, ge=1, le=MAX_RESULTS, strict=True)
     use_preferences: bool = Field(default=False, strict=True)
     filters: SearchFilters = Field(default_factory=SearchFilters)
+    record_matches: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def check_recording(self):
+        if self.record_matches and not self.use_preferences:
+            raise ValueError("record_matches requires personalized search")
+        return self
 
 
 class SearchResult(BaseModel):
@@ -93,12 +101,20 @@ class FeatureContributions(BaseModel):
 
 
 class Recommendation(SearchResult):
+    match_event_id: int | None = None
     personalized_score: UnitScore
     contributions: FeatureContributions
     rank: int = Field(ge=1, le=MAX_RESULTS)
     preference_version: int = Field(ge=0)
     reason: str
     evidence: list[EvidenceQuote]
+
+    @model_serializer(mode="wrap")
+    def omit_unrecorded_event(self, handler):
+        result = handler(self)
+        if self.match_event_id is None:
+            result.pop("match_event_id", None)
+        return result
 
 
 class PersonalizedResponse(BaseModel):

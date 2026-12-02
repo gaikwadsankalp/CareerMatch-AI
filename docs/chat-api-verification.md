@@ -10,7 +10,7 @@
 | `POST /v1/search` | `use_preferences: true` requires a bearer key. `false` and the existing omitted-field default allow anonymous search. An invalid supplied Authorization header yields 401 in either mode. |
 | `GET /healthz` | Public health check. |
 
-The job-detail operation remains an internal agent tool. The database includes a feedback table. There is no standalone job-detail or feedback HTTP endpoint.
+The job-detail operation remains an internal agent tool. C12 adds `POST /v1/feedback` for authenticated, owner-checked ratings on match events returned by personalized search. See the project README and C12 release verification for its request, duplicate behavior and browser flow.
 
 ### Credentials
 

@@ -1,0 +1,14 @@
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HF_HOME=/cache HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2
+WORKDIR /workspace
+COPY requirements-production.txt ./
+RUN python -m pip install --no-cache-dir --only-binary=:all: --no-deps \
+    -r requirements-production.txt && python -m pip check
+RUN groupadd --gid 10001 career && useradd --uid 10001 --gid career --create-home career && install -d -o career -g career /cache
+COPY app/ app/
+COPY alembic.ini ./
+COPY scripts/synthetic_jobs.py scripts/seed_demo.py scripts/
+COPY evals/results/summary.json evals/results/
+USER 10001:10001
+EXPOSE 8000
+CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log","--no-proxy-headers"]
