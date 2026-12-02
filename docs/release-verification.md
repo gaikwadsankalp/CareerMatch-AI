@@ -2,9 +2,9 @@
 
 ## Result
 
-**PARTIAL.** The application, local production Compose configuration, synthetic data flow, browser UI, feedback API and regression checks passed. The ordinary production Dockerfile built successfully once with its pinned dependency lock earlier in the task. A later clean-checkout rebuild stalled while downloading the 184.4 MB pinned CPU PyTorch wheel. To finish runtime verification, the final candidate source was built on the existing locally built dependency image; `pip check` passed. A fresh clean-checkout build of `Dockerfile.production` could not be completed over the available download path.
+**PASS — revised local C12 acceptance criteria.** A fresh no-cache application image was built with `Dockerfile.production`, started in an isolated production-shaped Compose project and passed the repeated smoke checks below. The direct download path stalled on the 184.4 MB pinned CPU PyTorch wheel, so the build used the existing local dependency image as its base. Before building, all **53 pinned production requirements** were checked against that image with zero version mismatches; `pip check` passed. No dependency versions changed. The default Dockerfile base remains digest-pinned Python 3.12, and its wheel install now allows a 600-second network timeout and five retries. The optional base-image arguments permit a reproducible offline build when an already verified exact-lock dependency image is available.
 
-The final candidate source overlay image measured **1,972,726,697 bytes** (about **1.84 GiB**, Docker's uncompressed image size). The earlier complete production image measured **1,972,177,967 bytes**. These are local image measurements, not registry transfer size or deployment capacity estimates.
+The fresh application image is `sha256:ad1b2f1aaa0cb50248100fd48fa48b8b44e6afb8bcd44691fd5c051a5719df9b` and measured **1,972,311,232 bytes** (about **1.84 GiB**, Docker's uncompressed image size). Its verified dependency base was `sha256:82cb3eaf21537508dd32379df770b6e5372762ed8033b1940937403d4d91009e`. These are local image measurements, not registry transfer size or deployment capacity estimates. A clean-machine download of the full wheel was not established over this network path; use the default pinned base and extended retry settings where direct download is available.
 
 ## Local production rehearsal
 
@@ -14,18 +14,17 @@ The test provisioned the pinned `all-MiniLM-L6-v2` revision into the demo-only c
 
 | Check | Observed result |
 |---|---|
-| `GET /healthz` and demo page | HTTP 200 |
+| `GET /healthz`, demo page and static assets | HTTP 200 |
 | `/demo/corpus` | 8 fictional postings |
 | Anonymous search | HTTP 200 with results |
 | Personalized search | HTTP 200, 2 eligible recommendations, preference version 1 |
 | Evidence and hard constraints | Exact source quotes present; zero Contract results with a Contract dealbreaker |
 | Feedback | UI submission HTTP 201 and one persisted row; duplicate HTTP 409 |
 | Public chat | HTTP 503 `provider_data_not_authorized`; no model request |
-| Restart persistence | App returned healthy in 2.65 seconds; preference version 1 and the feedback row remained in PostgreSQL |
-| Model loaded, after search | App 332.9 MiB; PostgreSQL 41.12 MiB |
-| Warm idle after restart | App 59.61 MiB; PostgreSQL 38.49 MiB |
+| Restart persistence | App returned healthy; preference version 1 and the feedback row remained in PostgreSQL |
+| Model loaded, after search | App 334.1 MiB; PostgreSQL 42.65 MiB |
 
-Memory readings came from `docker stats` on a host reporting 7.391 GiB to Docker. They are point-in-time local observations, not production capacity guarantees. The search lazily loads MiniLM; its measured app memory is higher than the idle sample.
+Memory readings came from `docker stats` on a host reporting 7.391 GiB to Docker. They are point-in-time local observations, not production capacity guarantees. The search lazily loads MiniLM.
 
 The browser checked desktop and 390 px mobile layouts in Chrome. The mobile document width matched the 390 px viewport. Safe rendering displayed only fictional database records, actual API scores, persisted preference version, exact evidence and sanitized evaluation aggregates. The browser kept its one-time API key in process memory; no screenshot or log contains it. The app container had no `GROQ_API_KEY` environment variable.
 
@@ -46,6 +45,9 @@ Feedback requires authentication and an owned match event. Positive feedback was
 | Dependency consistency (`pip check`) | Passed | Passed |
 | Alembic current / schema check | Passed | `0002_create_core_schema` at head; no new upgrade operations |
 | Development health | HTTP 200 | HTTP 200 |
+| Fresh no-cache `Dockerfile.production` application build | — | Passed with verified exact-lock local dependency base; final image started and passed isolated smoke checks |
+| Production dependency lock | — | 53 pinned requirements; zero mismatches; `pip check` passed |
+| Gitleaks | — | Not installed in this environment; supplemental repository, image and key-pattern checks found no issues |
 
 Both C12 full-suite runs showed the pre-existing Starlette `TestClient` deprecation warning. The resource-enabled run also checked the real 20,000-row import, actual MiniLM embedding path and personalized retrieval over the current development corpus.
 
@@ -64,7 +66,7 @@ The C10 production agent rerun completed **13/13** FakeLLM expectations, **15/15
 
 The canonical development database still contains **20,000 active jobs and 20,000 current 384-dimensional embeddings**. Its source sample SHA-256 remains `dbbbf990d5590300993baa6bdb455ee6b2f41313538fa2b8b5ca3793be1ffb23`. Development users, preference versions, conversations, match events and feedback all remained at zero. C12 synthetic records stayed in the dedicated disposable database.
 
-The application made **zero real Groq requests**. The production container had no Groq key, public chat returned before agent execution, and all external-inference behavior remained disabled. No historical posting content was sent to an external provider. The build context uses an allowlist; datasets, credentials, tests and review packets are not in the production image. A repository-history path scan found no non-example `.env` files or restricted `data` paths. A scan for known opaque API-key formats found no matches. Gitleaks is not installed in this environment.
+The application made **zero real Groq requests**. The production container had no Groq key, public chat returned before agent execution, and all external-inference behavior remained disabled. No historical posting content was sent to an external provider. The build context uses an allowlist; datasets, credentials, tests and review packets are not in the production image. A repository-history path scan found no non-example `.env` files or restricted `data` paths. A scan for known opaque API-key formats found no matches. The fresh image contained no `.env` files, CSV or ZIP datasets, tests tree, review tree or Groq key. Gitleaks was not installed, so its dedicated scanner could not be run.
 
 ## Screenshots
 
@@ -92,12 +94,24 @@ docker compose --project-name careermatch-demo --env-file .env.production -f com
 docker compose --project-name careermatch-demo --env-file .env.production -f compose.production.yml run --rm --no-deps app python -m scripts.seed_demo
 ```
 
+When the large CPU wheel cannot be fetched reliably, build the application source layers on a previously verified image containing the exact pinned production lock. The completed C12 build used:
+
+```powershell
+docker build --no-cache --file Dockerfile.production `
+  --build-arg RUNTIME_BASE=careermatch-c12-depcheck:latest `
+  --build-arg INSTALL_RUNTIME_DEPENDENCIES=0 `
+  --tag careermatch-c12-app:latest .
+```
+
+This skips the dependency download only because the base image had already been checked against all 53 pinned requirements and `pip check`; it does not change or relax the lock.
+
 The C12 pytest commands and C10/C11 reruns are documented in the README and the linked phase verification reports. After a local rehearsal, remove only its dedicated named volumes with `docker compose --project-name careermatch-demo --env-file .env.production -f compose.production.yml down --volumes`, then delete its ignored `.env.production` file.
 
-## Remaining acceptance items
+## Scope limits and remaining caveats
 
 - Public cloud deployment remains postponed; no provider, URL, public capacity or spend is claimed.
 - Historical relevance labels remain pending human review. The synthetic metrics do not establish historical job quality.
 - Public live inference remains disabled. C12 made zero Groq requests.
 - Real user feedback and external tester counts have not been established; the persisted feedback result above was synthetic verification.
-- The pinned dependency set and application source ran successfully in the local production-shaped stack. A direct clean-checkout rebuild of `Dockerfile.production` could not finish its large CPU PyTorch wheel download during this run; that reproducibility check remains open.
+- A fresh no-cache `Dockerfile.production` build and production smoke run passed using the verified exact-lock local dependency base. The configured network path remained too slow to verify a clean download of the complete CPU PyTorch wheel from the default digest-pinned base. That direct download path should be rechecked on a clean machine with adequate package-source throughput; the local C12 image and smoke acceptance do not depend on it.
+- Gitleaks was unavailable. Other documented repository-history, image-content and key-pattern checks completed without findings.

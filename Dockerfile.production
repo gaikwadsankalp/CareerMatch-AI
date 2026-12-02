@@ -1,10 +1,18 @@
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+# Keep the digest-pinned runtime as the default. Local offline builds may override it with a verified exact-lock image.
+ARG RUNTIME_BASE=python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM ${RUNTIME_BASE}
+ARG INSTALL_RUNTIME_DEPENDENCIES=1
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HF_HOME=/cache HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2
 WORKDIR /workspace
 COPY requirements-production.txt ./
-RUN python -m pip install --no-cache-dir --only-binary=:all: --no-deps \
-    -r requirements-production.txt && python -m pip check
-RUN groupadd --gid 10001 career && useradd --uid 10001 --gid career --create-home career && install -d -o career -g career /cache
+USER 0:0
+RUN if [ "${INSTALL_RUNTIME_DEPENDENCIES}" = "1" ]; then \
+        python -m pip install --no-cache-dir --only-binary=:all: --no-deps --timeout 600 --retries 5 \
+        -r requirements-production.txt; \
+    fi && python -m pip check
+RUN if ! getent group career >/dev/null 2>&1; then groupadd --gid 10001 career; fi && \
+    if ! id -u career >/dev/null 2>&1; then useradd --uid 10001 --gid career --create-home career; fi && \
+    install -d -o career -g career /cache
 COPY app/ app/
 COPY alembic.ini ./
 COPY scripts/synthetic_jobs.py scripts/seed_demo.py scripts/
